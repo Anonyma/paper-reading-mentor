@@ -1097,7 +1097,7 @@ You're guiding a structured reading session. Focus on the current step and help 
               {/* Highlight overlay */}
               <svg
                 className="highlight-layer"
-                style={{ width: dimensions.width, height: dimensions.height }}
+                style={{ width: dimensions.width, height: dimensions.height, transition: 'all 0.4s cubic-bezier(0.4,0,0.2,1)' }}
                 viewBox={`0 0 ${dimensions.width} ${dimensions.height}`}
               >
                 {pageHighlights.map((h, i) => (
@@ -1107,12 +1107,13 @@ You're guiding a structured reading session. Focus on the current step and help 
                     y={h.bbox.y * zoom}
                     width={h.bbox.width * zoom}
                     height={h.bbox.height * zoom}
-                    fill={h.color || '#FBBF24'}
-                    fillOpacity={0.3}
-                    stroke={h.color || '#FBBF24'}
+                    fill={h.color || '#4ade80'}
+                    fillOpacity={0.18}
+                    stroke={h.color || '#4ade80'}
                     strokeWidth={2}
-                    strokeOpacity={0.6}
-                    rx={4}
+                    strokeOpacity={0.9}
+                    rx={3}
+                    style={{filter:'drop-shadow(0 0 6px rgba(74,222,128,0.4))',transition:'all 0.4s cubic-bezier(0.4,0,0.2,1)'}}
                   />
                 ))}
               </svg>
