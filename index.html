@@ -1656,6 +1656,7 @@ You're guiding a structured reading session. Focus on the current step and help 
       const [showSettings, setShowSettings] = useState(false);
       const [showImport, setShowImport] = useState(false);
       const [dbReady, setDbReady] = useState(false);
+      const [stepScores, setStepScores] = useState({});
       const [figures, setFigures] = useState([]);
       const [figuresLoading, setFiguresLoading] = useState(false);
       const [selectedFigure, setSelectedFigure] = useState(null);
@@ -1818,6 +1819,16 @@ You're guiding a structured reading session. Focus on the current step and help 
             ...prev,
             [stepIndex]: [...(prev[stepIndex] || []), { role: 'assistant', content: response }]
           }));
+
+          // Parse comprehension score (case-insensitive, optional space after colon)
+          if (!isInitial && userMessage) {
+            const scoreMatch = response.match(/score\s*:\s*(good|partial|poor)/i);
+            const score = scoreMatch ? scoreMatch[1].toUpperCase() : 'PARTIAL';
+            if (!scoreMatch) {
+              console.warn(`[comprehension] No SCORE tag found in response for step ${stepIndex}, defaulting to PARTIAL`);
+            }
+            setStepScores(prev => ({ ...prev, [stepIndex]: score }));
+          }
         } catch (error) {
           setMessages(prev => ({
             ...prev,
@@ -1896,10 +1907,23 @@ You're guiding a structured reading session. Focus on the current step and help 
                     {selectedPaper.title}
                   </div>
                   <div className="flex items-center gap-2 justify-center mt-1">
-                    <span className="text-xs text-slate-400">
-                      Step {currentStep + 1}/{READING_STEPS.length}
-                    </span>
-                    <div className="w-48 h-1.5 rounded overflow-hidden" style={{background:'#1a2332'}}>
+                    {/* Per-step score dots */}
+                    <div className="flex items-center gap-1">
+                      {READING_STEPS.map((s, i) => {
+                        const score = stepScores[i];
+                        const color = score === 'GOOD' ? '#4ade80'
+                                    : score === 'POOR' ? '#fb7185'
+                                    : score === 'PARTIAL' ? '#fbbf24'
+                                    : '#2a3a4e';
+                        return (
+                          <div key={i} title={`${s.title}${score ? ': ' + score : ': not scored'}`}
+                            style={{width:'7px',height:'7px',borderRadius:'50%',background:color,
+                              outline: i === currentStep ? '2px solid rgba(255,255,255,0.4)' : 'none',
+                              outlineOffset:'1px',transition:'background 0.3s'}} />
+                        );
+                      })}
+                    </div>
+                    <div className="w-32 h-1 rounded overflow-hidden" style={{background:'#1a2332'}}>
                       <div
                         className="h-full transition-all duration-300"
                         style={{background:'#4ade80', width: `${progress}%`}}
