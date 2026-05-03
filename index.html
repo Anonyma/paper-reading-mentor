@@ -519,6 +519,79 @@ You're guiding a structured reading session. Focus on the current step and help 
     };
 
     // ============================================
+    // FIGURE DETECTION
+    // ============================================
+
+    async function detectFigures(pdfDoc) {
+      const figures = [];
+      const numPages = pdfDoc.numPages;
+
+      for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+        try {
+          const page = await pdfDoc.getPage(pageNum);
+          const textContent = await page.getTextContent();
+          const viewport = page.getViewport({ scale: 1 });
+
+          // Collect all text items with their positions
+          const items = textContent.items;
+
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const text = item.str.trim();
+
+            // Match "Figure N", "Fig. N", "Fig N", "Table N"
+            if (/^(fig(?:ure)?\.?\s*\d+[a-z]?|table\s+\d+)/i.test(text)) {
+              const label = text.replace(/\s+/g, ' ');
+
+              // Collect caption text: gather next ~8 items on same/adjacent vertical band
+              let caption = label;
+              const baseY = item.transform[5];
+              for (let j = i + 1; j < Math.min(i + 12, items.length); j++) {
+                const nextY = items[j].transform[5];
+                if (Math.abs(nextY - baseY) > 40) break;
+                caption += ' ' + items[j].str;
+              }
+
+              // Build an approximate bounding box (center of page if caption-only detection)
+              const tx = item.transform[4];
+              const ty = item.transform[5];
+
+              figures.push({
+                id: `fig_${pageNum}_${i}`,
+                label: label.substring(0, 30),
+                caption: caption.substring(0, 200).trim(),
+                page: pageNum,
+                bbox: {
+                  x: Math.max(0, tx - 10),
+                  y: Math.max(0, viewport.height - ty - 60),
+                  width: Math.min(200, viewport.width * 0.6),
+                  height: 80
+                }
+              });
+            }
+          }
+        } catch (err) {
+          console.warn(`detectFigures: error on page ${pageNum}`, err);
+        }
+      }
+
+      // Deduplicate by label (keep first occurrence)
+      const seen = new Set();
+      return figures.filter(f => {
+        const key = f.label.toLowerCase().replace(/\s+/g, '');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+
+    const FIGURE_MENTOR_QUESTIONS = [
+      "What's being shown on each axis or in each column? What are the units?",
+      "What is the main trend, comparison, or contrast this figure is making?",
+      "Does this figure support, qualify, or complicate the abstract's key claim?"
+    ];
+
+    // ============================================
     // AI PROVIDER FUNCTIONS
     // ============================================
 
@@ -1439,6 +1512,76 @@ You're guiding a structured reading session. Focus on the current step and help 
       );
     }
 
+    // Figure Detective Panel
+    function FigurePanel({ figures, selectedFigure, onSelectFigure, loading }) {
+      if (loading) {
+        return (
+          <div className="flex flex-col h-full">
+            <div className="p-4 border-b border-[#1f2d3d]">
+              <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:'11px',color:'#4ade80',fontWeight:600,letterSpacing:'0.08em'}}>FIGURE DETECTIVE</span>
+            </div>
+            <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">Scanning pages...</div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="flex flex-col h-full">
+          <div className="p-4 border-b border-[#1f2d3d]">
+            <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:'11px',color:'#4ade80',fontWeight:600,letterSpacing:'0.08em'}}>FIGURE DETECTIVE</span>
+            <span className="ml-2 text-slate-400 text-xs">{figures.length} found</span>
+          </div>
+
+          {figures.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-slate-400 text-sm px-4 text-center">
+              No figures detected. Captions like "Figure 1" or "Table 2" trigger detection.
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto">
+              {/* Figure list */}
+              <div className="p-2 space-y-1">
+                {figures.map(fig => (
+                  <button
+                    key={fig.id}
+                    onClick={() => onSelectFigure(fig)}
+                    className="w-full text-left p-3 rounded transition"
+                    style={selectedFigure?.id === fig.id
+                      ? {background:'rgba(74,222,128,0.1)',border:'1px solid rgba(74,222,128,0.35)'}
+                      : {background:'rgba(26,35,50,0.5)',border:'1px solid transparent'}}
+                  >
+                    <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:'12px',color:'#4ade80',fontWeight:600}}>
+                      {fig.label}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-1 line-clamp-2">
+                      {fig.caption.length > 80 ? fig.caption.substring(0, 80) + '…' : fig.caption}
+                    </div>
+                    <div style={{fontSize:'11px',color:'#60a5fa',marginTop:'4px'}}>p. {fig.page}</div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Selected figure: mentor questions */}
+              {selectedFigure && (
+                <div className="p-4 border-t border-[#1f2d3d]">
+                  <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:'11px',color:'#60a5fa',fontWeight:600,marginBottom:'10px',letterSpacing:'0.06em'}}>
+                    MENTOR QUESTIONS
+                  </div>
+                  <ol className="space-y-3">
+                    {FIGURE_MENTOR_QUESTIONS.map((q, i) => (
+                      <li key={i} style={{fontSize:'13px',color:'#94a3b8',lineHeight:'1.55'}}>
+                        <span style={{color:'#4ade80',fontWeight:600,marginRight:'6px'}}>{i + 1}.</span>
+                        {q}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     // Paper Library
     function PaperLibrary({ papers, onSelectPaper, onDeletePaper, onImport, selectedPaperId }) {
       return (
@@ -1513,6 +1656,10 @@ You're guiding a structured reading session. Focus on the current step and help 
       const [showSettings, setShowSettings] = useState(false);
       const [showImport, setShowImport] = useState(false);
       const [dbReady, setDbReady] = useState(false);
+      const [figures, setFigures] = useState([]);
+      const [figuresLoading, setFiguresLoading] = useState(false);
+      const [selectedFigure, setSelectedFigure] = useState(null);
+      const pdfDocRef = useRef(null);
 
       // Initialize
       useEffect(() => {
@@ -1560,11 +1707,13 @@ You're guiding a structured reading session. Focus on the current step and help 
       };
 
       // Handle paper selection
-      const handleSelectPaper = (paper) => {
+      const handleSelectPaper = async (paper) => {
         setSelectedPaper(paper);
         setCurrentPage(1);
         setCurrentStep(0);
         setMessages({});
+        setFigures([]);
+        setSelectedFigure(null);
         setView('reading');
 
         // Load saved session if exists
@@ -1574,6 +1723,22 @@ You're guiding a structured reading session. Focus on the current step and help 
           setCurrentStep(savedSession.currentStep || 0);
           setMessages(savedSession.messages || {});
           setNotes(savedSession.notes || {});
+        }
+
+        // Detect figures in background
+        try {
+          setFiguresLoading(true);
+          const data = paper.pdfData ? paper.pdfData.slice() : null;
+          if (data) {
+            const pdfDoc = await pdfjsLib.getDocument({ data }).promise;
+            pdfDocRef.current = pdfDoc;
+            const detected = await detectFigures(pdfDoc);
+            setFigures(detected);
+          }
+        } catch (err) {
+          console.warn('Figure detection failed:', err);
+        } finally {
+          setFiguresLoading(false);
         }
       };
 
@@ -1586,6 +1751,18 @@ You're guiding a structured reading session. Focus on the current step and help 
           setSelectedPaper(null);
           setView('library');
         }
+      };
+
+      // Handle figure selection from Figure Detective
+      const handleSelectFigure = (fig) => {
+        setSelectedFigure(fig);
+        setCurrentPage(fig.page);
+        // Set a GFP-green highlight at the figure's approximate bbox
+        setHighlights([{
+          page: fig.page,
+          bbox: fig.bbox,
+          color: '#4ade80'
+        }]);
       };
 
       // Handle step change
@@ -1724,8 +1901,8 @@ You're guiding a structured reading session. Focus on the current step and help 
                     </span>
                     <div className="w-48 h-1.5 rounded overflow-hidden" style={{background:'#1a2332'}}>
                       <div
-                        className="h-full transition-all duration-300" style={{background:'#4ade80'}}
-                        style={{ width: `${progress}%` }}
+                        className="h-full transition-all duration-300"
+                        style={{background:'#4ade80', width: `${progress}%`}}
                       />
                     </div>
                     <span className="text-xs text-slate-400">{progress}%</span>
@@ -1822,13 +1999,22 @@ You're guiding a structured reading session. Focus on the current step and help 
                   </div>
                 </div>
 
-                {/* Right: Notes */}
+                {/* Right: Figure Detective (Figures step) or Notes */}
                 <div className="border-l border-[#1f2d3d] overflow-hidden">
-                  <NotesPanel
-                    notes={notes}
-                    onUpdateNotes={handleUpdateNotes}
-                    currentStep={currentStep}
-                  />
+                  {currentStep === 1 ? (
+                    <FigurePanel
+                      figures={figures}
+                      selectedFigure={selectedFigure}
+                      onSelectFigure={handleSelectFigure}
+                      loading={figuresLoading}
+                    />
+                  ) : (
+                    <NotesPanel
+                      notes={notes}
+                      onUpdateNotes={handleUpdateNotes}
+                      currentStep={currentStep}
+                    />
+                  )}
                 </div>
               </div>
             )}
