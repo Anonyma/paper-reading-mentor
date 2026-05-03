@@ -279,6 +279,77 @@ Encourage them to complete their notes. Keep under 100 words.`,
       }
     ];
 
+    // ============================================
+    // GUIDED TOUR STOPS (4-5 per step)
+    // ============================================
+
+    const STEP_TOURS = [
+      // 0 — Abstract & Title
+      [
+        "Read the first sentence only. What problem does this paper claim to solve? Can you state it in one sentence without looking back?",
+        "Jump to the last sentence of the abstract — that's almost always the punchline. What is the authors' central claim? Is it specific enough to be falsifiable?",
+        "Scan for numbers. Abstracts almost always bury one key quantitative result. Find it. Does the magnitude surprise you, or does it match your prior expectations?",
+        "Now read the middle sentences — they describe the approach. Do you understand HOW they did it, even at a hand-wavy level? If not, that's a flag for the methods section.",
+        "One final pass: what's conspicuously absent from this abstract? What would a skeptic want to know that the authors don't say?"
+      ],
+      // 1 — Figures & Tables
+      [
+        "Pick the first figure. Before you look at the image, read the caption all the way through. What is this figure supposed to show?",
+        "Now look at the axes — exact labels and units. Is the scale linear or log? Does the range hide or reveal the effect size?",
+        "What's the main trend or comparison? Don't describe it mechanically — interpret it. What does this pattern mean for the paper's central argument?",
+        "Find the error bars, confidence intervals, or significance markers. Are the differences large enough to matter, or are they barely clearing the noise floor?",
+        "Step back: does this figure fully support the abstract's claim, partially support it, or could you read it as evidence against? Authors choose figures strategically — what might they have left out?"
+      ],
+      // 2 — Introduction
+      [
+        "Find the opening hook — the fact, question, or observation the authors use to justify why anyone should care. Is the framing compelling, or is it overclaiming?",
+        "Skim the literature review. Can you identify two or three prior approaches and their key limitations? Those limitations are the gap this paper fills.",
+        "Find the 'gap sentence' — it usually contains 'however', 'but', 'despite', or 'yet'. What precisely is missing from prior work according to the authors?",
+        "What is the paper's explicit contribution? Authors typically flag it with 'we show', 'we propose', 'in this paper', or 'our key insight'. Find that sentence.",
+        "Having read the introduction, can you predict what the methods section will describe? Write your prediction mentally — testing it later reveals whether the framing was honest."
+      ],
+      // 3 — Methods
+      [
+        "What type of study is this — randomized experiment, observational, simulation, theoretical derivation? The study design determines what causal claims are legitimate.",
+        "Who or what are the subjects or samples? How were they selected or generated? Is there any obvious selection bias that would limit generalizability?",
+        "What is the key independent variable (what's manipulated or varied) and the dependent variable (what's measured)? Are these measuring what the authors think they're measuring?",
+        "What is the main analysis or algorithm? Could a different analytic choice — a different baseline, loss function, or statistical test — plausibly change the conclusion?",
+        "Is there anything in the methods that seems underpowered, unusual, or suspiciously underspecified? Methods sections often hide the decisions that matter most."
+      ],
+      // 4 — Results
+      [
+        "Read only the first sentence of each results paragraph. Does that alone give you the main findings? Good results sections are written so the topic sentences tell the story.",
+        "Find the result that directly delivers on the promise made in the abstract. Does it actually deliver what was promised, or is there a subtle bait-and-switch?",
+        "Check the p-values or confidence intervals. Remember: statistical significance is not the same as practical importance. What are the actual effect sizes, and do they matter in the real world?",
+        "Is there a result the authors mention briefly but don't emphasize? Buried results are often the most interesting. Why might the authors be downplaying it?",
+        "Are all the results internally consistent, or is there tension between different findings? Inconsistencies in results sections are often where the real story lives."
+      ],
+      // 5 — Discussion
+      [
+        "Find the sentence where the authors restate their main finding in plain language. Is this interpretation actually warranted by the results, or is it a step beyond what the data shows?",
+        "How do the authors position their work relative to the papers they cite? Do you find the comparison fair? Is there important prior work they conspicuously don't cite?",
+        "List every limitation the authors explicitly acknowledge. Now write down one important limitation they did NOT mention. Authors tend to omit the limitations that are hardest to fix.",
+        "Authors almost always end with 'future work' paragraphs. Is the proposed future work a realistic next step, or is it a rhetorical move to deflect unresolved problems in the current paper?",
+        "If you had to write a one-paragraph rebuttal to this paper, what would your strongest objection be? Can you point to a specific figure, result, or methodological choice to anchor it?"
+      ],
+      // 6 — Critical Analysis
+      [
+        "Does the evidence actually support the conclusions, or is there an inferential leap somewhere? Try to identify the exact step in the argument where you'd need more evidence.",
+        "Can you construct a simpler alternative explanation for the main finding that doesn't require the authors' proposed mechanism?",
+        "Who funded this research, and are there any institutional or commercial pressures that might have shaped what was studied or what was emphasized in the reporting?",
+        "If you tried to replicate this study with a new dataset or in a new domain, what would break first? Is there enough detail in the paper to actually attempt a replication?",
+        "Bottom line: would you cite this paper? If yes — for exactly which claim, and with what caveat? If no — is the paper wrong, underpowered, or just out of scope for you?"
+      ],
+      // 7 — Synthesis & Notes
+      [
+        "Write one sentence describing the paper's contribution — not what they did, but what we now know because of it. That's the citation-worthy claim.",
+        "What's one thing this paper changed about how you think about this topic? If the answer is 'nothing', that's worth examining: why not?",
+        "If you were presenting this paper at a journal club next week, which single figure or result would you anchor the whole discussion on, and why?",
+        "What paper would you want to read next? Does this paper's reference list give you a lead, or are you aware of work the authors missed?",
+        "Three months from now, when you've forgotten the details, what's the one thing you want to remember about this paper? Write that down in your notes before you close it."
+      ]
+    ];
+
     const AI_PROVIDERS = {
       ollama: {
         name: 'Ollama (Local)',
@@ -1132,8 +1203,14 @@ You're guiding a structured reading session. Focus on the current step and help 
     // Reading Guide Panel
     function ReadingGuide({ currentStep, onStepChange, messages, onSendMessage, loading, stepProgress }) {
       const [input, setInput] = useState('');
+      const [tourStop, setTourStop] = useState(0);
       const messagesEndRef = useRef(null);
       const step = READING_STEPS[currentStep];
+      const tourStops = STEP_TOURS[currentStep] || [];
+
+      useEffect(() => {
+        setTourStop(0);
+      }, [currentStep]);
 
       useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1159,18 +1236,38 @@ You're guiding a structured reading session. Focus on the current step and help 
             <p className="text-sm text-slate-400">{step.description}</p>
           </div>
 
-          {/* What to look for */}
-          <div className="p-4 border-b" style={{background:'rgba(13,17,23,0.7)',borderColor:'#1f2d3d'}}>
-            <div className="text-xs font-medium text-slate-400 mb-2">📚 What to look for:</div>
-            <ul className="text-sm space-y-1">
-              {step.lookFor.map((item, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <span className="text-slate-500">•</span>
-                  <span className="text-slate-300">{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {/* Guided Tour */}
+          {tourStops.length > 0 && (
+            <div className="p-4 border-b" style={{background:'rgba(10,21,32,0.8)',borderColor:'#1f2d3d'}}>
+              <div className="flex items-center justify-between mb-3">
+                <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:'11px',color:'#4ade80',fontWeight:600,letterSpacing:'0.08em'}}>
+                  GUIDED QUESTION {tourStop + 1}/{tourStops.length}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setTourStop(t => Math.max(0, t - 1))}
+                    disabled={tourStop === 0}
+                    style={{padding:'2px 10px',fontSize:'13px',color:'#60a5fa',background:'transparent',border:'none',cursor:'pointer',opacity:tourStop===0?0.25:1}}
+                  >◀</button>
+                  <button
+                    onClick={() => setTourStop(t => Math.min(tourStops.length - 1, t + 1))}
+                    disabled={tourStop === tourStops.length - 1}
+                    style={{padding:'2px 10px',fontSize:'13px',color:'#60a5fa',background:'transparent',border:'none',cursor:'pointer',opacity:tourStop===tourStops.length-1?0.25:1}}
+                  >▶</button>
+                </div>
+              </div>
+              <p style={{fontSize:'14px',color:'#cbd5e1',lineHeight:'1.65',fontStyle:'italic',margin:0}}>
+                {tourStops[tourStop]}
+              </p>
+              <div className="flex gap-1 mt-3">
+                {tourStops.map((_, i) => (
+                  <button key={i} onClick={() => setTourStop(i)}
+                    style={{width:'6px',height:'6px',borderRadius:'50%',border:'none',cursor:'pointer',padding:0,
+                      background: i === tourStop ? '#4ade80' : '#2a3a4e'}} />
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
